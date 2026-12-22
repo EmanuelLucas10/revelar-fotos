@@ -16,10 +16,10 @@
 <main id="home" class="screen">
   <div class="strip" aria-hidden="true"><i></i><i></i><i></i></div>
   <h1>Revelar</h1>
-  <p class="lead">Aponte a câmera para um negativo e veja a foto pronta, com as cores corrigidas.</p>
+  <p class="lead">Aponte a câmera para um negativo ou slide e veja a foto pronta, com as cores corrigidas.</p>
   <ol class="tips">
     <li>Abra uma tela toda branca em outro aparelho, com o brilho no máximo.</li>
-    <li>Segure o negativo uns 2&nbsp;cm acima dessa tela, para os pontos dela não aparecerem.</li>
+    <li>Segure o negativo uns 2&nbsp;cm acima dessa tela, para os pontos dela não aparecerem. Não apoie em tecido ou papel: a trama sai na foto.</li>
     <li>Apague a luz do ambiente, para evitar reflexos no filme.</li>
   </ol>
   <div class="stack">
@@ -44,6 +44,7 @@
       <button class="chip" id="autoShot" aria-pressed="true">Captura automática</button>
       <button class="chip" id="manualCrop" aria-pressed="false">Delimitar</button>
       <button class="chip" id="livePositive" aria-pressed="true">Ver revelada</button>
+      <button class="chip" id="slideMode" aria-pressed="false">Slide ou monóculo</button>
     </div>
     <div class="row shoot">
       <button class="plain" data-import>Galeria</button>
@@ -56,7 +57,7 @@
 <main id="edit" class="screen" hidden>
   <header>
     <button class="plain" id="again">Nova foto</button>
-    <button class="plain" id="compare">Ver negativo</button>
+    <button class="plain" id="compare">Ver original</button>
   </header>
   <div class="stage" id="editStage">
     <canvas id="photo"></canvas>
@@ -76,7 +77,7 @@
     </section>
     <section id="tab-color">
       <div class="seg" id="film" role="group" aria-label="Tipo de filme">
-        <button data-v="auto">Automático</button><button data-v="color">Colorido</button><button data-v="bw">Preto e branco</button>
+        <button data-v="auto">Automático</button><button data-v="color">Colorido</button><button data-v="bw">P&amp;B</button><button data-v="slide">Slide</button>
       </div>
       <div class="row scroll" id="knobs" role="group" aria-label="Ajustes"></div>
       <label class="slider"><span id="knobName"></span><input type="range" id="knob"><output id="knobValue"></output></label>

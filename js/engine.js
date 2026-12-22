@@ -13,8 +13,12 @@ for (let v = 0; v < 256; v++) {
   DENSITY[v] = Math.min(D_MAX, -Math.log10(Math.max(lin, 1e-6))) * TO_STEP;
 }
 
+// Slide já é positivo: usa o próprio tom, sem inverter
+const POSITIVE = Float32Array.from({ length: 256 }, (_, v) => (v / 255) * (STEPS - 1));
+const tableFor = (slide) => (slide ? POSITIVE : DENSITY);
+
 export const DEFAULTS = {
-  film: 'auto',      // auto | color | bw
+  film: 'auto',      // auto | color | bw | slide
   auto: 1,           // força da correção automática de cores, 0..1
   brightness: 0,     // -1..1
   contrast: 0.2,     // -1..1
@@ -39,24 +43,55 @@ function percentile(hist, total, p) {
 // perda de luz nas bordas, em passos de densidade no canto da imagem
 const vignetteSteps = (k) => k * 0.45 * TO_STEP;
 
-/** Mede o negativo. img = {data, width, height} já recortado. */
-export function analyze(img, vignette = 0) {
+/**
+ * Largura das tarjas pretas do filme em cada lado, como fração (0 a 0,15).
+ * Só conta se a tarja encosta na borda e acaba logo depois.
+ */
+export function darkMargins(img) {
   const { data, width: w, height: h } = img;
-  const mx = Math.round(w * 0.04), my = Math.round(h * 0.04);
+  const line = (vertical, i) => {
+    const len = vertical ? h : w, st = Math.max(1, Math.floor(len / 120));
+    let s = 0, n = 0;
+    for (let j = Math.floor(len * 0.1); j < len * 0.9; j += st) {
+      const o = (vertical ? j * w + i : i * w + j) * 4;
+      s += data[o] + data[o + 1] + data[o + 2];
+      n++;
+    }
+    return s / n;
+  };
+  const side = (vertical, end) => {
+    const len = vertical ? w : h, max = Math.floor(len * 0.15), at = (i) => line(vertical, end ? len - 1 - i : i);
+    const inner = [0.2, 0.3, 0.4, 0.5, 0.6].map((f) => at(Math.floor(len * f))).sort((a, b) => a - b)[2];
+    let last = -1;
+    for (let i = 0; i < max; i++) if (at(i) < inner * 0.6) last = i;
+    if (last < 0 || last >= max - 2) return 0;
+    let dark = 0;
+    for (let i = 0; i <= last; i++) if (at(i) < inner * 0.45) dark++;
+    return dark > (last + 1) * 0.3 ? (last + 1) / len + 0.004 : 0;
+  };
+  return { left: side(true, false), right: side(true, true), top: side(false, false), bottom: side(false, true) };
+}
+
+/** Mede o filme. img = {data, width, height} já recortado. */
+export function analyze(img, vignette = 0, slide = false) {
+  const T = tableFor(slide), dir = slide ? -1 : 1;
+  const { data, width: w, height: h } = img;
+  const m = darkMargins(img), edge = (n, f) => Math.round(n * (f + 0.04));
+  const x0 = edge(w, m.left), x1 = w - edge(w, m.right), y0 = edge(h, m.top), y1 = h - edge(h, m.bottom);
   const step = Math.max(1, Math.floor(Math.sqrt((w * h) / 60000)));
   const vig = vignetteSteps(vignette);
   const cap = Math.ceil((w / step + 1)) * Math.ceil((h / step + 1));
   const S = [new Float32Array(cap), new Float32Array(cap), new Float32Array(cap)];
   const H = [new Uint32Array(STEPS), new Uint32Array(STEPS), new Uint32Array(STEPS)];
   let n = 0;
-  for (let y = my; y < h - my; y += step) {
+  for (let y = y0; y < y1; y += step) {
     const ny = (y / h) * 2 - 1;
-    for (let x = mx; x < w - mx; x += step) {
+    for (let x = x0; x < x1; x += step) {
       const nx = (x / w) * 2 - 1;
-      const off = (vig * (nx * nx + ny * ny)) / 2;
+      const off = (dir * vig * (nx * nx + ny * ny)) / 2;
       const i = (y * w + x) * 4;
       for (let c = 0; c < 3; c++) {
-        const d = clamp(DENSITY[data[i + c]] - off, 0, STEPS - 1);
+        const d = clamp(T[data[i + c]] - off, 0, STEPS - 1);
         S[c][n] = d;
         H[c][d | 0]++;
       }
@@ -105,7 +140,7 @@ export function analyze(img, vignette = 0) {
   return { lo, range, cast, chroma, median: clamp(lum[n >> 1], 0.05, 0.95), isColor: chroma > 0.075 };
 }
 
-const isColor = (a, p) => (p.film === 'auto' ? a.isColor : p.film === 'color');
+const isColor = (a, p) => (p.film === 'auto' ? a.isColor : p.film !== 'bw');
 
 /** Três tabelas: densidade medida -> valor final de 0 a 255. */
 function buildCurves(a, p) {
@@ -139,7 +174,7 @@ export function develop(img, a, p, out = new Uint8ClampedArray(img.width * img.h
   const color = isColor(a, p);
   const sat = p.saturation;
   const vig = vignetteSteps(p.vignette);
-  const last = STEPS - 1;
+  const last = STEPS - 1, T = tableFor(p.film === 'slide'), dir = p.film === 'slide' ? -1 : 1;
   for (let y = 0; y < h; y++) {
     const ny = (y / h) * 2 - 1;
     for (let x = 0; x < w; x++) {
@@ -147,9 +182,9 @@ export function develop(img, a, p, out = new Uint8ClampedArray(img.width * img.h
       let off = 0;
       if (vig) {
         const nx = (x / w) * 2 - 1;
-        off = (vig * (nx * nx + ny * ny)) / 2;
+        off = (dir * vig * (nx * nx + ny * ny)) / 2;
       }
-      const dr = DENSITY[data[i]] - off, dg = DENSITY[data[i + 1]] - off, db = DENSITY[data[i + 2]] - off;
+      const dr = T[data[i]] - off, dg = T[data[i + 1]] - off, db = T[data[i + 2]] - off;
       const r = R[dr < 0 ? 0 : dr > last ? last : dr | 0];
       const g = G[dg < 0 ? 0 : dg > last ? last : dg | 0];
       const b = B[db < 0 ? 0 : db > last ? last : db | 0];
@@ -172,12 +207,13 @@ export function neutralAt(img, a, p, x, y) {
   const { data, width: w, height: h } = img;
   const rad = Math.max(2, Math.round(Math.min(w, h) * 0.008));
   const nx = (x / w) * 2 - 1, ny = (y / h) * 2 - 1;
-  const off = (vignetteSteps(p.vignette) * (nx * nx + ny * ny)) / 2;
+  const slide = p.film === 'slide', T = tableFor(slide);
+  const off = ((slide ? -1 : 1) * vignetteSteps(p.vignette) * (nx * nx + ny * ny)) / 2;
   const d = [0, 0, 0];
   let k = 0;
   for (let j = Math.max(0, y - rad); j <= Math.min(h - 1, y + rad); j++) {
     for (let i = Math.max(0, x - rad); i <= Math.min(w - 1, x + rad); i++) {
-      for (let c = 0; c < 3; c++) d[c] += DENSITY[data[(j * w + i) * 4 + c]] - off;
+      for (let c = 0; c < 3; c++) d[c] += T[data[(j * w + i) * 4 + c]] - off;
       k++;
     }
   }

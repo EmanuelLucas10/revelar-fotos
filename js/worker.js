@@ -66,9 +66,9 @@ async function generate({ src, quad, params, analysis, method, factor, maxPixels
   const progress = (stage, value) => postMessage({ progress: value, stage });
   progress('develop', 0);
   const cut = warp(src, quad);
-  const a = analysis || analyze(cut, params.vignette);
+  const a = analysis || analyze(cut, params.vignette, params.film === 'slide');
   let img = { data: develop(cut, a, params), width: cut.width, height: cut.height };
-  if (params.film === 'color' || (params.film === 'auto' && a.isColor)) cleanChroma(img);
+  if (['color', 'slide'].includes(params.film) || (params.film === 'auto' && a.isColor)) cleanChroma(img);
   const ai = method === 'ai' && factor > 1;
   const plan = planSize(img.width, img.height, method === 'none' ? 1 : factor, maxPixels, ai);
   let engine = null;
