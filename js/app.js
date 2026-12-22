@@ -1,4 +1,4 @@
-import { DEFAULTS, analyze, develop, neutralAt } from './engine.js';
+import { DEFAULTS, analyze, darkMargins, develop, neutralAt } from './engine.js';
 import { warp, rectToQuad, rotateQuad, mirrorQuad, isConvex, quadSize } from './geometry.js';
 import { toLog, detectFrame } from './detect.js';
 import { planSize } from './upscale.js';
@@ -53,6 +53,16 @@ const STATUS = {
 };
 const video = $('video'), live = $('live');
 let showLive = true, busyShot = false;
+let slide = false; // slide/monóculo: a imagem já é positiva
+try { slide = localStorage.getItem('slide') === '1'; } catch { /* sem armazenamento */ }
+const fresh = () => ({ ...DEFAULTS, film: slide ? 'slide' : 'auto' });
+function setSlide(on) {
+  slide = on;
+  press($('slideMode'), on);
+  try { localStorage.setItem('slide', on ? '1' : '0'); } catch { /* sem armazenamento */ }
+}
+setSlide(slide);
+$('slideMode').onclick = () => { setSlide(!slide); drawFrame(camera.frame); };
 
 const camera = new Camera(video, ({ state, frame, progress, fire }) => {
   const text = STATUS[state === 'steady' && !camera.auto ? 'ready' : state];
@@ -93,7 +103,7 @@ function drawFrame(f) {
   placeLive(p);
   const cut = shrink(video, 420, f);
   live.width = cut.width; live.height = cut.height;
-  live.getContext('2d').putImageData(new ImageData(develop(cut, analyze(cut), DEFAULTS), cut.width, cut.height), 0, 0);
+  live.getContext('2d').putImageData(new ImageData(develop(cut, analyze(cut, 0, slide), fresh()), cut.width, cut.height), 0, 0);
 }
 
 async function startCamera(deviceId) {
@@ -127,7 +137,7 @@ async function shoot() {
   try {
     const { image, rect } = await camera.capture();
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(40);
-    if (screen === 'camera') openPhoto(image, rectToQuad(rect));
+    if (screen === 'camera') openPhoto(image, camera.manual ? rectToQuad(rect) : trimDark(image, rectToQuad(rect)));
   } catch (e) {
     console.error(e);
     camera.reset();
@@ -179,8 +189,13 @@ $('file').onchange = async (e) => {
 function findQuad(canvas) {
   const f = detectFrame(toLog(shrink(canvas, 240)));
   if (!f) return null;
-  const r = refine(canvas, f);
-  return rectToQuad({ x: r.x * canvas.width, y: r.y * canvas.height, w: r.w * canvas.width, h: r.h * canvas.height });
+  const r = refine(canvas, f), W = canvas.width, H = canvas.height;
+  return trimDark(canvas.getContext('2d').getImageData(0, 0, W, H), rectToQuad({ x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
+}
+// Tira as tarjas pretas do filme que entraram no recorte automático
+function trimDark(image, q) {
+  const m = darkMargins(warp(image, q, 500)), w = q[1][0] - q[0][0], h = q[3][1] - q[0][1];
+  return rectToQuad({ x: q[0][0] + m.left * w, y: q[0][1] + m.top * h, w: w * (1 - m.left - m.right), h: h * (1 - m.top - m.bottom) });
 }
 
 /* ---------- Ajustes ---------- */
@@ -194,7 +209,7 @@ function openPhoto(image, quad) {
   c.width = image.width; c.height = image.height;
   c.getContext('2d').putImageData(image, 0, 0);
   photo = { image, canvas: c, quad };
-  params = { ...DEFAULTS };
+  params = fresh();
   setResult(null);
   recut();
   tab = 'color';
@@ -204,9 +219,10 @@ function openPhoto(image, quad) {
   reveal();
 }
 
+function remeasure() { photo.analysis = analyze(photo.cut, params.vignette, params.film === 'slide'); }
 function recut() {
   photo.cut = warp(photo.image, photo.quad, 1100);
-  photo.analysis = analyze(photo.cut, params.vignette);
+  remeasure();
   params.neutral = null;
 }
 
@@ -323,7 +339,7 @@ const seg = (id, get, set) => {
   sync();
   return sync;
 };
-const syncFilm = seg('film', () => params.film, (v) => { params.film = v; changed(); syncColor(); });
+const syncFilm = seg('film', () => params.film, (v) => { params.film = v; params.neutral = null; setSlide(v === 'slide'); if (photo) remeasure(); changed(); syncColor(); });
 function changed() { setResult(null); paint(); }
 function syncColor() {
   const bw = params.film === 'bw' || (params.film === 'auto' && photo && !photo.analysis.isColor);
@@ -342,10 +358,10 @@ function syncColor() {
 $('knob').oninput = (e) => {
   params[knob[0]] = e.target.value / 100;
   $('knobValue').textContent = e.target.value;
-  if (knob[0] === 'vignette') photo.analysis = analyze(photo.cut, params.vignette);
+  if (knob[0] === 'vignette') remeasure();
   changed();
 };
-$('resetColor').onclick = () => { params = { ...DEFAULTS }; photo.analysis = analyze(photo.cut); setPicking(false); syncColor(); changed(); };
+$('resetColor').onclick = () => { params = fresh(); remeasure(); setPicking(false); syncColor(); changed(); };
 function setPicking(on) {
   picking = on;
   press($('neutral'), on);

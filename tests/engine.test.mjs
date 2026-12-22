@@ -1,7 +1,7 @@
 // node tests/engine.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyze, develop, neutralAt, DEFAULTS } from '../js/engine.js';
+import { analyze, darkMargins, develop, neutralAt, DEFAULTS } from '../js/engine.js';
 import { cleanChroma } from '../js/denoise.js';
 import { detectFrame, toLog } from '../js/detect.js';
 import { quadSize, rectToQuad, rotateQuad, mirrorQuad, warp, isConvex } from '../js/geometry.js';
@@ -89,4 +89,14 @@ test('ruído de cor cai e a borda fica', () => {
   const before = dev(im.data); cleanChroma(im);
   assert.ok(dev(im.data) < before * 0.5);
   assert.ok(px(im.data, 120, 50, 150)[0] > 140 && px(im.data, 120, 70, 150)[2] > 140);
+});
+test('slide desbotado: não inverte e recupera o neutro, mesmo com tarja preta', () => {
+  const im = image(320, 200, (x) => (x > 300 ? [8, 6, 9] : PATCH[Math.min(7, Math.floor(x / 38))].map((v, c) => 30 + [190, 140, 90][c] * v ** 0.45)));
+  const m = darkMargins(im);
+  assert.ok(Math.abs(m.right - 19 / 320) < 0.02 && !m.left && !m.top && !m.bottom, JSON.stringify(m));
+  const p = { ...DEFAULTS, film: 'slide' }, o = develop(im, analyze(im, 0, true), p);
+  const v = [0, 1, 2, 3, 4].map((i) => px(o, 320, i * 38 + 19, 100));
+  for (let i = 0; i < 4; i++) assert.ok(v[i][1] > v[i + 1][1], 'ordem');
+  for (const g of v) assert.ok(Math.max(...g) - Math.min(...g) < 40, String(g));
+  assert.equal(px(o, 320, 5 * 38 + 19, 100).indexOf(Math.max(...px(o, 320, 5 * 38 + 19, 100))), 0);
 });
