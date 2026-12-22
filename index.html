@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Revelar</title>
+<meta name="description" content="Revela negativos de filme com a câmera do celular.">
+<meta name="theme-color" content="#e6e8e7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<main id="home" class="screen">
+  <div class="strip" aria-hidden="true"><i></i><i></i><i></i></div>
+  <h1>Revelar</h1>
+  <p class="lead">Aponte a câmera para um negativo e veja a foto pronta, com as cores corrigidas.</p>
+  <ol class="tips">
+    <li>Abra uma tela toda branca em outro aparelho, com o brilho no máximo.</li>
+    <li>Segure o negativo uns 2&nbsp;cm acima dessa tela, para os pontos dela não aparecerem.</li>
+    <li>Apague a luz do ambiente, para evitar reflexos no filme.</li>
+  </ol>
+  <div class="stack">
+    <button class="primary" id="openCamera">Abrir a câmera</button>
+    <button class="plain" data-import>Escolher uma foto do negativo</button>
+  </div>
+  <p class="note">As fotos são processadas no seu aparelho e não são enviadas a lugar nenhum. <button class="link" id="openLight">Usar este aparelho como luz branca</button></p>
+</main>
+
+<main id="light" class="screen" hidden><button class="plain" id="closeLight">Fechar a luz branca</button></main>
+
+<main id="camera" class="screen dark" hidden>
+  <div class="stage" id="camStage">
+    <video id="video" playsinline muted></video>
+    <canvas id="live" hidden></canvas>
+    <svg class="overlay" id="camOverlay"></svg>
+    <p class="status" id="camStatus" role="status"></p>
+  </div>
+  <div class="controls">
+    <label class="zoom" id="zoomRow" hidden><span>Zoom</span><input type="range" id="zoom"></label>
+    <div class="row toggles">
+      <button class="chip" id="autoShot" aria-pressed="true">Captura automática</button>
+      <button class="chip" id="manualCrop" aria-pressed="false">Delimitar</button>
+      <button class="chip" id="livePositive" aria-pressed="true">Ver revelada</button>
+    </div>
+    <div class="row shoot">
+      <button class="plain" data-import>Galeria</button>
+      <button id="shutter" aria-label="Fotografar"></button>
+      <button class="plain" id="lens">Trocar lente</button>
+    </div>
+  </div>
+</main>
+
+<main id="edit" class="screen" hidden>
+  <header>
+    <button class="plain" id="again">Nova foto</button>
+    <button class="plain" id="compare">Ver negativo</button>
+  </header>
+  <div class="stage" id="editStage">
+    <canvas id="photo"></canvas>
+    <svg class="overlay" id="cropOverlay" hidden></svg>
+    <canvas id="loupe" width="112" height="112" hidden></canvas>
+    <p class="status" id="editStatus" role="status" hidden></p>
+  </div>
+  <div class="panel">
+    <section id="tab-crop" hidden>
+      <div class="row">
+        <button class="chip" id="cropAuto">Detectar</button>
+        <button class="chip" id="cropAll">Foto inteira</button>
+        <button class="chip" id="rotate">Girar</button>
+        <button class="chip" id="mirror">Espelhar</button>
+      </div>
+      <p class="note">Arraste os cantos até as bordas da imagem. Se a foto ficar invertida, toque em Espelhar.</p>
+    </section>
+    <section id="tab-color">
+      <div class="seg" id="film" role="group" aria-label="Tipo de filme">
+        <button data-v="auto">Automático</button><button data-v="color">Colorido</button><button data-v="bw">Preto e branco</button>
+      </div>
+      <div class="row scroll" id="knobs" role="group" aria-label="Ajustes"></div>
+      <label class="slider"><span id="knobName"></span><input type="range" id="knob"><output id="knobValue"></output></label>
+      <div class="row">
+        <button class="chip" id="neutral" aria-pressed="false">Tocar num ponto cinza</button>
+        <button class="chip" id="resetColor">Restaurar</button>
+      </div>
+    </section>
+    <section id="tab-save" hidden>
+      <div class="seg" id="method" role="group" aria-label="Ampliação">
+        <button data-v="none">Original</button><button data-v="classic">Fiel</button><button data-v="ai">Com IA</button>
+      </div>
+      <p class="note" id="methodNote"></p>
+      <div class="pair">
+        <div class="seg" id="factor" role="group" aria-label="Tamanho"><button data-v="2">2×</button><button data-v="4">4×</button></div>
+        <div class="seg" id="format" role="group" aria-label="Formato"><button data-v="image/jpeg">JPG</button><button data-v="image/png">PNG</button></div>
+      </div>
+      <button class="primary" id="generate">Gerar foto</button>
+    </section>
+    <nav class="tabs" aria-label="Etapas">
+      <button data-tab="crop">Recorte</button><button data-tab="color">Cores</button><button data-tab="save">Ampliar</button>
+    </nav>
+  </div>
+</main>
+
+<main id="result" class="screen" hidden>
+  <header><button class="plain" id="backEdit">Voltar aos ajustes</button><button class="plain" id="zoomResult">Ver em 100%</button></header>
+  <div class="stage" id="resultStage"><img id="resultImage" alt="Foto revelada"></div>
+  <div class="panel">
+    <p class="note" id="resultInfo"></p>
+    <div class="stack">
+      <a class="primary" id="download">Baixar foto</a>
+      <button class="plain" id="share" hidden>Compartilhar</button>
+    </div>
+  </div>
+</main>
+
+<dialog id="busy">
+  <p id="busyText"></p>
+  <progress id="busyBar" max="1"></progress>
+  <p class="note" id="busyNote"></p>
+  <button class="plain" id="cancel">Cancelar</button>
+</dialog>
+<dialog id="alert"><p id="alertText"></p><form method="dialog"><button class="primary">Entendi</button></form></dialog>
+<input type="file" id="file" accept="image/*" hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
