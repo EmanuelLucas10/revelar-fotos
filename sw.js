@@ -3,7 +3,7 @@
 const SHELL = 'revelar-app';
 const HEAVY = 'revelar-ia-1'; // troque o número ao atualizar vendor/ ou models/
 const FILES = ['./', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  ...['app', 'camera', 'denoise', 'detect', 'edges', 'engine', 'geometry', 'overlay', 'upscale', 'worker'].map((f) => `js/${f}.js`)];
+  ...['app', 'camera', 'denoise', 'detect', 'edges', 'engine', 'geometry', 'overlay', 'prompt', 'upscale', 'worker'].map((f) => `js/${f}.js`)];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

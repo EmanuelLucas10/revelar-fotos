@@ -4,6 +4,7 @@ import { fitQuad, looksLikeSlide } from './edges.js';
 import { toLog, detectFrame } from './detect.js';
 import { planSize } from './upscale.js';
 import { Camera, shrink, refine } from './camera.js';
+import { restorePrompt } from './prompt.js';
 import { Overlay } from './overlay.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +29,7 @@ function show(name, push = true) {
   if (name === 'edit') layoutEdit();
   keepAwake(name === 'camera' || name === 'light');
 }
-addEventListener('popstate', (e) => { cancelJob(); show(e.state?.screen || 'home', false); });
+addEventListener('popstate', (e) => { cancelJob(); if ($('geminiBox').open) $('geminiBox').close(); show(e.state?.screen || 'home', false); });
 history.replaceState({ screen: 'home' }, '');
 
 let lock = null;
@@ -422,7 +423,10 @@ function syncSave() {
   }[method] + ` Resultado: ${num(p.width)} × ${num(p.height)} px${limited}.`;
 }
 
+let settle = null; // encerra a promessa do trabalho em curso
 function cancelJob() {
+  settle?.(null);
+  settle = null;
   worker?.terminate();
   worker = null;
   if ($('busy').open) $('busy').close();
@@ -431,8 +435,10 @@ $('cancel').onclick = cancelJob;
 $('busy').oncancel = (e) => { e.preventDefault(); cancelJob(); };
 
 const STAGES = { develop: 'Revelando', load: 'Baixando a IA', prepare: 'Preparando a IA', upscale: 'Ampliando', encode: 'Finalizando' };
-$('generate').onclick = () => {
+// Gera o arquivo no worker. Devolve null se cancelar ou falhar.
+function runJob(options) {
   cancelJob();
+  const done = new Promise((resolve) => { settle = resolve; });
   worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   const bar = $('busyBar');
   let stage = '', began = 0;
@@ -444,7 +450,7 @@ $('generate').onclick = () => {
   const fail = (msg) => {
     console.error(msg);
     cancelJob();
-    say(method === 'ai'
+    say(options.method === 'ai'
       ? 'A ampliação com IA não funcionou neste aparelho. Confira a internet e tente 2×, ou use a ampliação Fiel.'
       : 'Não foi possível gerar a foto. Tente um tamanho menor.');
   };
@@ -452,10 +458,10 @@ $('generate').onclick = () => {
   worker.onmessage = ({ data }) => {
     if (data.error) return fail(data.error);
     if (data.blob) {
+      settle(data);
+      settle = null;
       cancelJob();
-      keepAwake(false);
-      setResult(data);
-      return show('result');
+      return keepAwake(false);
     }
     if (data.stage !== stage) { stage = data.stage; began = performance.now(); $('busyText').textContent = STAGES[stage]; $('busyNote').textContent = ''; }
     if (['load', 'upscale'].includes(stage)) bar.value = data.progress; else bar.removeAttribute('value');
@@ -465,17 +471,77 @@ $('generate').onclick = () => {
       $('busyNote').textContent = left > 90 ? `Faltam cerca de ${Math.round(left / 60)} min. Mantenha esta tela aberta.` : `Faltam cerca de ${Math.max(1, Math.round(left))} s.`;
     }
   };
-  worker.postMessage({ src: photo.image, quad: photo.quad, params, analysis: photo.analysis, method, factor, maxPixels: MAX_PIXELS, type: format });
+  worker.postMessage({ src: photo.image, quad: photo.quad, params, analysis: photo.analysis, maxPixels: MAX_PIXELS, ...options });
+  return done;
+}
+$('generate').onclick = async () => {
+  const r = await runJob({ method, factor, type: format });
+  if (!r) return;
+  setResult(r);
+  show('result');
 };
 
+/* ---------- Gemini ---------- */
+// O Gemini não recebe imagem por link: a foto vai pelo menu Compartilhar,
+// ou é baixada para anexar no site. O prompt vai junto e também fica copiado.
+const GEMINI = 'https://gemini.google.com/app';
+let parcel = null; // arquivo pronto para enviar
+const canShare = (file) => !!navigator.canShare?.({ files: [file] });
+function openGemini(blob, name) {
+  parcel = new File([blob], name, { type: blob.type });
+  const share = canShare(parcel);
+  const bw = params.film === 'bw' || (params.film === 'auto' && !photo.analysis.isColor);
+  $('geminiPrompt').value = restorePrompt({ slide: params.film === 'slide', bw });
+  $('geminiShare').hidden = !share;
+  $('geminiSite').className = share ? 'plain' : 'primary';
+  $('geminiHow').textContent = share
+    ? 'Toque em Enviar e escolha o Gemini na lista. Se o prompt não aparecer lá, é só colar: ele já fica copiado.'
+    : 'A foto será baixada e o prompt, copiado. No Gemini, anexe a foto e cole o prompt.';
+  $('geminiNote').textContent = 'A foto será enviada ao Google.';
+  $('geminiBox').showModal();
+  $('geminiBox').scrollTop = 0;
+}
+async function copyPrompt() {
+  const box = $('geminiPrompt');
+  try { await navigator.clipboard.writeText(box.value); return true; } catch {
+    box.focus(); box.select();
+    return document.execCommand('copy');
+  }
+}
+const copied = (ok) => { $('geminiNote').textContent = ok ? 'Prompt copiado. Se precisar, cole no Gemini.' : 'Não consegui copiar o prompt. Selecione o texto acima e copie.'; };
+$('geminiShare').onclick = async () => {
+  copied(await copyPrompt());
+  try { await navigator.share({ files: [parcel], text: $('geminiPrompt').value }); } catch (e) {
+    if (e.name !== 'AbortError') $('geminiNote').textContent = 'O compartilhamento não abriu. Use Baixar foto e abrir o site.';
+  }
+};
+$('geminiSite').onclick = () => {
+  const copy = copyPrompt(), a = document.createElement('a'), url = URL.createObjectURL(parcel);
+  Object.assign(a, { href: url, download: parcel.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  window.open(GEMINI, '_blank', 'noopener');
+  copy.then(copied);
+};
+$('geminiClose').onclick = () => $('geminiBox').close();
+$('gemini').onclick = async () => {
+  // sem ampliar: o Gemini trabalha melhor sobre detalhes reais
+  const r = await runJob({ method: 'none', factor: 1, type: 'image/jpeg' });
+  if (r && screen === 'edit') openGemini(r.blob, fileName('jpg'));
+};
+$('geminiResult').onclick = () => openGemini(result.blob, $('download').download);
+
 /* ---------- Resultado ---------- */
+function fileName(ext) {
+  const d = new Date(), two = (n) => String(n).padStart(2, '0');
+  return `revelada-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.${ext}`;
+}
 function setResult(r) {
   if (result) URL.revokeObjectURL(result.url);
   result = r && { ...r, url: URL.createObjectURL(r.blob) };
   if (!r) return;
   const ext = r.blob.type === 'image/png' ? 'png' : 'jpg';
-  const d = new Date(), two = (n) => String(n).padStart(2, '0');
-  const name = `revelada-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.${ext}`;
+  const name = fileName(ext);
   $('resultImage').src = result.url;
   $('resultInfo').textContent = `${num(r.width)} × ${num(r.height)} px, ${(r.blob.size / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB, ${ext.toUpperCase()}`;
   Object.assign($('download'), { href: result.url, download: name });
