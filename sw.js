@@ -3,7 +3,7 @@
 const SHELL = 'revelar-app';
 const HEAVY = 'revelar-ia-1'; // troque o número ao atualizar vendor/ ou models/
 const FILES = ['./', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  ...['app', 'camera', 'denoise', 'detect', 'engine', 'geometry', 'overlay', 'upscale', 'worker'].map((f) => `js/${f}.js`)];
+  ...['app', 'camera', 'denoise', 'detect', 'edges', 'engine', 'geometry', 'overlay', 'upscale', 'worker'].map((f) => `js/${f}.js`)];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -34,7 +34,8 @@ async function heavy(req) {
 async function shell(req) {
   const cache = await caches.open(SHELL);
   try {
-    const res = await fetch(req);
+    // sempre confere com o servidor, para não abrir versão antiga
+    const res = await fetch(req.url, { cache: 'no-cache' });
     if (res.status === 200) cache.put(req, res.clone()).catch(() => {});
     return res;
   } catch (err) {

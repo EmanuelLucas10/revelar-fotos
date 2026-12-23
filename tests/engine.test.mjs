@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze, darkMargins, develop, neutralAt, DEFAULTS } from '../js/engine.js';
 import { cleanChroma } from '../js/denoise.js';
+import { fitQuad, looksLikeSlide } from '../js/edges.js';
 import { detectFrame, toLog } from '../js/detect.js';
 import { quadSize, rectToQuad, rotateQuad, mirrorQuad, warp, isConvex } from '../js/geometry.js';
 import { lanczos, planSize, upscaleAI, TILE } from '../js/upscale.js';
@@ -99,4 +100,24 @@ test('slide desbotado: não inverte e recupera o neutro, mesmo com tarja preta',
   for (let i = 0; i < 4; i++) assert.ok(v[i][1] > v[i + 1][1], 'ordem');
   for (const g of v) assert.ok(Math.max(...g) - Math.min(...g) < 40, String(g));
   assert.equal(px(o, 320, 5 * 38 + 19, 100).indexOf(Math.max(...px(o, 320, 5 * 38 + 19, 100))), 0);
+});
+const strip = (slide) => image(480, 360, (x, y) => {
+  const tilt = (y - 180) * 0.03, u = x - 120 - tilt, v = y - 90;
+  if (slide) {
+    if (u < 0 || u > 250 || v < 0 || v > 180) return [225, 226, 230];
+    if (u < 8 || u > 238) return [14, 10, 16];
+    return [150 + 40 * Math.sin(u / 15), 110 + 40 * Math.cos(v / 12), 100 + 30 * Math.sin(v / 20)];
+  }
+  if (v < -30 || v > 210) return [240, 240, 235];
+  const n = ((x - 120) % 260 + 260) % 260; // fotogramas vizinhos, separados por 10 px
+  if (v < 0 || v > 180 || n > 250) return film([0, 0, 0]);
+  return film([0.4 + 0.3 * Math.sin(n / 15), 0.3 + 0.2 * Math.cos(v / 12), 0.3]);
+});
+test('separa slide de negativo e segue a borda torta', () => {
+  const s = strip(true), rs = { x: 122, y: 91, w: 246, h: 178 }, a = fitQuad(s, rs);
+  assert.ok(looksLikeSlide(s, rs, a.bars));
+  assert.ok(Math.abs(a.quad[0][0] - 125.5) < 4 && Math.abs(a.quad[3][0] - 131) < 4, String(a.quad));
+  const n = strip(false), rn = { x: 122, y: 92, w: 246, h: 176 }, b = fitQuad(n, rn);
+  assert.equal(looksLikeSlide(n, rn, b.bars), false);
+  assert.ok(Math.abs(b.quad[0][0] - 121) < 4 && Math.abs(b.quad[1][0] - 369) < 4, String(b.quad));
 });

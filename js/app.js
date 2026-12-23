@@ -1,5 +1,6 @@
-import { DEFAULTS, analyze, darkMargins, develop, neutralAt } from './engine.js';
+import { DEFAULTS, analyze, develop, neutralAt } from './engine.js';
 import { warp, rectToQuad, rotateQuad, mirrorQuad, isConvex, quadSize } from './geometry.js';
+import { fitQuad, looksLikeSlide } from './edges.js';
 import { toLog, detectFrame } from './detect.js';
 import { planSize } from './upscale.js';
 import { Camera, shrink, refine } from './camera.js';
@@ -54,15 +55,25 @@ const STATUS = {
 const video = $('video'), live = $('live');
 let showLive = true, busyShot = false;
 let slide = false; // slide/monóculo: a imagem já é positiva
-try { slide = localStorage.getItem('slide') === '1'; } catch { /* sem armazenamento */ }
+let slideChosen = false; // o usuário escolheu; o reconhecimento não mexe mais
 const fresh = () => ({ ...DEFAULTS, film: slide ? 'slide' : 'auto' });
 function setSlide(on) {
   slide = on;
   press($('slideMode'), on);
-  try { localStorage.setItem('slide', on ? '1' : '0'); } catch { /* sem armazenamento */ }
 }
-setSlide(slide);
-$('slideMode').onclick = () => { setSlide(!slide); drawFrame(camera.frame); };
+$('slideMode').onclick = () => { slideChosen = true; setSlide(!slide); drawFrame(camera.frame); };
+// Durante a mira, muda só depois de várias leituras iguais, para não piscar
+let votes = 0;
+function voteSlide(f) {
+  if (slideChosen) return;
+  const im = shrink(video, 480), r = { x: f.x * im.width, y: f.y * im.height, w: f.w * im.width, h: f.h * im.height };
+  votes = Math.max(-4, Math.min(4, votes + (judgeSlide(im, r) ? 1 : -1)));
+  if (Math.abs(votes) >= 3) setSlide(votes > 0);
+}
+function judgeSlide(im, r, bars = fitQuad(im, r).bars) {
+  const cut = warp(im, rectToQuad(r), 300);
+  return analyze(cut).isColor && looksLikeSlide(im, r, bars);
+}
 
 const camera = new Camera(video, ({ state, frame, progress, fire }) => {
   const text = STATUS[state === 'steady' && !camera.auto ? 'ready' : state];
@@ -99,6 +110,7 @@ function drawFrame(f) {
   const p = rectToQuad({ x: m.x + f.x * m.w, y: m.y + f.y * m.h, w: f.w * m.w, h: f.h * m.h });
   const x = Math.max(0, m.x), y = Math.max(0, m.y);
   camOverlay.draw(p, { x: x + 6, y: y + 6, w: m.W - 2 * x - 12, h: m.H - 2 * y - 12 }, !!camera.manual);
+  voteSlide(f);
   if (!showLive) return;
   placeLive(p);
   const cut = shrink(video, 420, f);
@@ -137,7 +149,7 @@ async function shoot() {
   try {
     const { image, rect } = await camera.capture();
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(40);
-    if (screen === 'camera') openPhoto(image, camera.manual ? rectToQuad(rect) : trimDark(image, rectToQuad(rect)));
+    if (screen === 'camera') openPhoto(image, camera.manual ? rectToQuad(rect) : inspect(image, rect));
   } catch (e) {
     console.error(e);
     camera.reset();
@@ -180,6 +192,8 @@ $('file').onchange = async (e) => {
     ctx.drawImage(bmp, 0, 0, c.width, c.height);
     bmp.close();
     const image = ctx.getImageData(0, 0, c.width, c.height);
+    slideChosen = false;
+    setSlide(false);
     openPhoto(image, findQuad(c) || rectToQuad({ x: 0, y: 0, w: c.width, h: c.height }));
   } catch (err) {
     console.warn(err);
@@ -190,12 +204,13 @@ function findQuad(canvas) {
   const f = detectFrame(toLog(shrink(canvas, 240)));
   if (!f) return null;
   const r = refine(canvas, f), W = canvas.width, H = canvas.height;
-  return trimDark(canvas.getContext('2d').getImageData(0, 0, W, H), rectToQuad({ x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
+  return inspect(canvas.getContext('2d').getImageData(0, 0, W, H), { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H });
 }
-// Tira as tarjas pretas do filme que entraram no recorte automático
-function trimDark(image, q) {
-  const m = darkMargins(warp(image, q, 500)), w = q[1][0] - q[0][0], h = q[3][1] - q[0][1];
-  return rectToQuad({ x: q[0][0] + m.left * w, y: q[0][1] + m.top * h, w: w * (1 - m.left - m.right), h: h * (1 - m.top - m.bottom) });
+// Acerta os cantos do recorte automático e reconhece slides
+function inspect(image, rect) {
+  const { quad, bars } = fitQuad(image, rect);
+  if (!slideChosen) setSlide(judgeSlide(image, rect, bars));
+  return quad;
 }
 
 /* ---------- Ajustes ---------- */
@@ -339,7 +354,7 @@ const seg = (id, get, set) => {
   sync();
   return sync;
 };
-const syncFilm = seg('film', () => params.film, (v) => { params.film = v; params.neutral = null; setSlide(v === 'slide'); if (photo) remeasure(); changed(); syncColor(); });
+const syncFilm = seg('film', () => params.film, (v) => { params.film = v; params.neutral = null; slideChosen = v !== 'auto'; setSlide(v === 'slide'); if (photo) remeasure(); changed(); syncColor(); });
 function changed() { setResult(null); paint(); }
 function syncColor() {
   const bw = params.film === 'bw' || (params.film === 'auto' && photo && !photo.analysis.isColor);
@@ -360,6 +375,13 @@ $('knob').oninput = (e) => {
   $('knobValue').textContent = e.target.value;
   if (knob[0] === 'vignette') remeasure();
   changed();
+};
+$('invert').onclick = () => {
+  slideChosen = true;
+  setSlide(params.film !== 'slide');
+  params.film = slide ? 'slide' : 'auto';
+  params.neutral = null;
+  remeasure(); changed(); syncColor();
 };
 $('resetColor').onclick = () => { params = fresh(); remeasure(); setPicking(false); syncColor(); changed(); };
 function setPicking(on) {
@@ -476,4 +498,6 @@ document.addEventListener('visibilitychange', () => {
   if (screen !== 'camera') return;
   if (document.hidden) camera.stop(); else startCamera();
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Sem uso offline', e));
+// Versão nova chegou: recarrega se nada estiver em andamento
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (screen === 'home') location.reload(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('Sem uso offline', e));
