@@ -26,7 +26,7 @@
     <button class="primary" id="openCamera">Abrir a câmera</button>
     <button class="plain" data-import>Escolher uma foto do negativo</button>
   </div>
-  <p class="note">As fotos são processadas no seu aparelho e não são enviadas a lugar nenhum. <button class="link" id="openLight">Usar este aparelho como luz branca</button></p>
+  <p class="note">As fotos são processadas no seu aparelho e não são enviadas a lugar nenhum. <button class="link" id="openLight">Usar este aparelho como luz branca</button><br>Versão 3</p>
 </main>
 
 <main id="light" class="screen" hidden><button class="plain" id="closeLight">Fechar a luz branca</button></main>
@@ -82,7 +82,8 @@
       <div class="row scroll" id="knobs" role="group" aria-label="Ajustes"></div>
       <label class="slider"><span id="knobName"></span><input type="range" id="knob"><output id="knobValue"></output></label>
       <div class="row">
-        <button class="chip" id="neutral" aria-pressed="false">Tocar num ponto cinza</button>
+        <button class="chip" id="invert">Inverter</button>
+        <button class="chip" id="neutral" aria-pressed="false">Ponto cinza</button>
         <button class="chip" id="resetColor">Restaurar</button>
       </div>
     </section>

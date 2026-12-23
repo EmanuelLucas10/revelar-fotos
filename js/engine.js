@@ -102,7 +102,7 @@ export function analyze(img, vignette = 0, slide = false) {
   const lo = [], hi = [];
   for (let c = 0; c < 3; c++) {
     lo[c] = percentile(H[c], n, 0.004);
-    hi[c] = percentile(H[c], n, 0.996);
+    hi[c] = percentile(H[c], n, slide ? 0.98 : 0.996);
   }
 
   // Filme colorido: a relação entre os canais muda de um ponto a outro.
@@ -146,7 +146,7 @@ const isColor = (a, p) => (p.film === 'auto' ? a.isColor : p.film !== 'bw');
 function buildCurves(a, p) {
   const color = isColor(a, p);
   const mean = (a.range[0] + a.range[1] + a.range[2]) / 3;
-  const target = 0.46;
+  const target = 0.46, contrast = p.film === 'slide' ? Math.max(-1, p.contrast - 0.2) : p.contrast;
   // exposição automática: aproxima o tom médio do cinza médio, sem clarear cenas noturnas à força
   let g = clamp((Math.log(target) / Math.log(a.median)) ** 0.6, 0.65, 1.6);
   g = g * 2 ** -p.brightness;
@@ -160,7 +160,7 @@ function buildCurves(a, p) {
       let n = clamp((i - a.lo[c]) / range, 0, 1);
       n = clamp(n + cast * 4 * n * (1 - n) + shift, 0, 1) ** g;
       const s = n * n * (3 - 2 * n);
-      n = p.contrast >= 0 ? n + (s - n) * p.contrast * 1.4 : 0.5 + (n - 0.5) * (1 + p.contrast * 0.6);
+      n = contrast >= 0 ? n + (s - n) * contrast * 1.4 : 0.5 + (n - 0.5) * (1 + contrast * 0.6);
       lut[i] = clamp(n, 0, 1) * 255;
     }
     return lut;
