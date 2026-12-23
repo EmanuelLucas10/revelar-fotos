@@ -26,7 +26,7 @@
     <button class="primary" id="openCamera">Abrir a câmera</button>
     <button class="plain" data-import>Escolher uma foto do negativo</button>
   </div>
-  <p class="note">As fotos são processadas no seu aparelho e não são enviadas a lugar nenhum. <button class="link" id="openLight">Usar este aparelho como luz branca</button><br>Versão 3</p>
+  <p class="note">As fotos são processadas no seu aparelho e só saem dele se você enviar ao Gemini ou compartilhar. <button class="link" id="openLight">Usar este aparelho como luz branca</button><br>Versão 4</p>
 </main>
 
 <main id="light" class="screen" hidden><button class="plain" id="closeLight">Fechar a luz branca</button></main>
@@ -57,6 +57,7 @@
 <main id="edit" class="screen" hidden>
   <header>
     <button class="plain" id="again">Nova foto</button>
+    <button class="chip" id="gemini">Abrir no Gemini</button>
     <button class="plain" id="compare">Ver original</button>
   </header>
   <div class="stage" id="editStage">
@@ -111,6 +112,7 @@
     <p class="note" id="resultInfo"></p>
     <div class="stack">
       <a class="primary" id="download">Baixar foto</a>
+      <button class="plain" id="geminiResult">Abrir no Gemini</button>
       <button class="plain" id="share" hidden>Compartilhar</button>
     </div>
   </div>
@@ -121,6 +123,18 @@
   <progress id="busyBar" max="1"></progress>
   <p class="note" id="busyNote"></p>
   <button class="plain" id="cancel">Cancelar</button>
+</dialog>
+<dialog id="geminiBox" aria-labelledby="geminiTitle">
+  <h2 id="geminiTitle">Melhorar no Gemini</h2>
+  <p class="note" id="geminiHow"></p>
+  <label class="note" for="geminiPrompt">Prompt (você pode editar)</label>
+  <textarea id="geminiPrompt" rows="7" spellcheck="false"></textarea>
+  <div class="stack">
+    <button class="primary" id="geminiShare">Enviar foto e prompt</button>
+    <button class="plain" id="geminiSite">Baixar foto e abrir o site</button>
+    <button class="plain" id="geminiClose">Fechar</button>
+  </div>
+  <p class="note" id="geminiNote" role="status">A foto será enviada ao Google.</p>
 </dialog>
 <dialog id="alert"><p id="alertText"></p><form method="dialog"><button class="primary">Entendi</button></form></dialog>
 <input type="file" id="file" accept="image/*" hidden>

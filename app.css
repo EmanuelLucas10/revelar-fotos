@@ -88,6 +88,8 @@ body:has(#camera:not([hidden])) { background: #161918; }
 
 /* Ajustes */
 header { display: flex; justify-content: space-between; padding: 6px 8px; }
+header .plain { white-space: nowrap; }
+header .chip { padding: 0 12px; font-weight: 600; }
 #compare { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #photo { position: absolute; }
 #photo.picking { cursor: crosshair; }
@@ -113,6 +115,9 @@ dialog { margin: auto; width: min(340px, calc(100% - 40px)); border: 0; border-r
 dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: #161918a6; }
 dialog progress { width: 100%; height: 8px; accent-color: var(--mask); }
+#geminiBox { width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; gap: 10px; padding: 18px; }
+#geminiBox h2 { font-size: 20px; }
+#geminiBox textarea { width: 100%; font: 14px/1.45 system-ui, sans-serif; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 10px; resize: vertical; }
 #busyText { font-weight: 600; }
 
 @media (min-width: 700px) and (min-height: 700px) { #home { padding-top: 24px; } .strip i { flex-basis: 40%; } }

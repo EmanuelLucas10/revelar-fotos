@@ -29,6 +29,7 @@ Abra http://localhost:8123. No celular, a câmera exige HTTPS.
 | `js/camera.js` | câmera, foco e captura automática |
 | `js/geometry.js` | recorte com perspectiva |
 | `js/denoise.js` | ruído de cor |
+| `js/prompt.js` | prompt de restauração para o Gemini |
 | `js/upscale.js`, `js/worker.js` | ampliação e geração do arquivo |
 | `tools/convert_model.py` | converte os pesos da IA para ONNX |
 
